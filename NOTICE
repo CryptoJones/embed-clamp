@@ -1,0 +1,9 @@
+embed-clamp
+Copyright 2026 Aaron K. Clark
+
+This product is developed by Aaron K. Clark and licensed under the Apache License,
+Version 2.0 (see LICENSE).
+
+embed-clamp is pure Python standard library and bundles no third-party code. It is a
+proxy and expects an external OpenAI-compatible embedding server (e.g. llama.cpp's
+llama-server) that exposes POST /tokenize and POST /v1/embeddings.
