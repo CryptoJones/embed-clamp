@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Aaron K. Clark
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "embed-clamp"
+version = "0.1.0"
+description = "Token-aware proxy that stops local embedding servers from 400-ing on oversized RAG chunks."
+readme = "README.md"
+requires-python = ">=3.8"
+license = "Apache-2.0"
+authors = [{ name = "Aaron K. Clark" }]
+keywords = ["rag", "embeddings", "llama.cpp", "proxy", "vector-search", "retrieval"]
+dependencies = []          # pure standard library, by design
+
+[project.urls]
+Homepage = "https://codeberg.org/CryptoJones/embed-clamp"
+
+[project.scripts]
+embed-clamp = "embed_clamp:main"
+
+[tool.setuptools]
+py-modules = ["embed_clamp"]

@@ -10,6 +10,8 @@ through byte-identically and (b) makes oversized inputs succeed via sub-chunk po
 No network, no GPU, no dependencies.
 """
 import argparse
+import contextlib
+import io
 import json
 import sys
 import threading
@@ -43,7 +45,11 @@ class Mock(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
-        self._j(200, {"data": [{"id": "mock"}]}) if self.path == "/v1/models" else self._j(404, {})
+        if self.path == "/v1/models":
+            return self._j(200, {"data": [{"id": "mock"}]})
+        if self.path == "/props":
+            return self._j(200, {"default_generation_settings": {"n_ctx": MOCK_MAX}})
+        self._j(404, {})
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
@@ -130,6 +136,28 @@ def main():
     # 5. health endpoint
     sc, h = get(f"{base}/healthz")
     check("GET /healthz", sc == 200 and h["status"] == "ok")
+
+    # 6. metrics reflect the traffic above (>=1 passthrough small, >=1 pooled oversized)
+    sc, m = get(f"{base}/metrics")
+    check("GET /metrics counts passthrough + pooled",
+          sc == 200 and m["passthrough"] >= 1 and m["pooled"] >= 1 and m["pieces"] >= 2)
+
+    # 7. approx-chars-per-token mode splits oversized input WITHOUT calling /tokenize
+    embed_clamp.CFG["approx_cpt"] = 5.0          # ~5 chars/token estimate
+    try:
+        # "word " is 5 chars -> ~1 token/word; 200 words ~ 200 tokens >> MOCK_MAX(50)
+        pieces = embed_clamp.split_to_budget("word " * 200)
+        check("approx mode splits oversized without /tokenize", len(pieces) > 1)
+    finally:
+        embed_clamp.CFG["approx_cpt"] = None
+
+    # 8. doctor (--check) probes the upstream and recommends a max-tokens
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = embed_clamp.doctor()
+    text = out.getvalue()
+    check("doctor() succeeds and recommends --max-tokens",
+          rc == 0 and "Recommended:  --max-tokens" in text and "n_ctx" in text)
 
     print(f"\n{'ALL TESTS PASSED' if not failures else f'{len(failures)} FAILED: {failures}'}")
     return 1 if failures else 0

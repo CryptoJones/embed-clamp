@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Aaron K. Clark
+#
+# systemd --user unit for embed-clamp. Install as a per-user service:
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/embed-clamp.service ~/.config/systemd/user/
+#   # edit the Environment= lines below to match your embedding server, then:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now embed-clamp
+#   journalctl --user -u embed-clamp -f
+#
+# Pairs with a llama.cpp embedding server (e.g. an llama-embed.service on :8082).
+# Run `embed-clamp --check` once first to get the right --max-tokens for your ctx.
+
+[Unit]
+Description=embed-clamp — token-aware embedding proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust the path to where you cloned embed-clamp.
+ExecStart=/usr/bin/python3 %h/source/repos/embed-clamp/embed_clamp.py
+Environment=EMBED_CLAMP_UPSTREAM=http://127.0.0.1:8082
+Environment=EMBED_CLAMP_HOST=127.0.0.1
+Environment=EMBED_CLAMP_PORT=8085
+Environment=EMBED_CLAMP_MAX_TOKENS=8000
+Environment=EMBED_CLAMP_POOL=mean
+Environment=EMBED_CLAMP_TIMEOUT=600
+# For TEI/vLLM upstreams without a /tokenize endpoint, uncomment:
+# Environment=EMBED_CLAMP_APPROX_CPT=4
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -29,6 +29,11 @@ your RAG pipeline ──▶  embed-clamp  ──▶  embedding server (fixed ctx
 ## Quickstart
 
 ```sh
+# 0. (recommended) probe your server for the right settings — no guessing:
+python3 embed_clamp.py --upstream http://127.0.0.1:8082 --check
+#   reports whether /tokenize exists, the server's n_ctx, the real single-input
+#   limit, and a recommended --max-tokens. Then:
+
 # 1. run it in front of your embedding server (here: a llama.cpp server on :8082)
 python3 embed_clamp.py --upstream http://127.0.0.1:8082 --port 8085 --max-tokens 8000
 
@@ -37,6 +42,9 @@ python3 embed_clamp.py --upstream http://127.0.0.1:8082 --port 8085 --max-tokens
 ```
 
 That's it. Oversized chunks now succeed instead of 400-ing.
+
+See [`RECIPES.md`](RECIPES.md) for copy-paste wiring into PrivateGPT, LlamaIndex,
+LangChain, and TEI/vLLM.
 
 ### Configuration
 
@@ -50,7 +58,9 @@ Every flag also has an env var (handy for systemd units / containers):
 | `--max-tokens` | `EMBED_CLAMP_MAX_TOKENS` | `8000` | largest input sent upstream in one call (keep below the server's ctx) |
 | `--pool` | `EMBED_CLAMP_POOL` | `mean` | how to combine sub-chunk vectors: `mean`, `max`, or `first` |
 | `--no-normalize` | — | (off) | skip L2-normalizing pooled vectors (use if your embedder isn't normalized) |
+| `--approx-chars-per-token` | `EMBED_CLAMP_APPROX_CPT` | `0` (off) | estimate tokens as `len/CPT` instead of calling `/tokenize` — for TEI/vLLM upstreams that lack it (try `4`) |
 | `--timeout` | `EMBED_CLAMP_TIMEOUT` | `600` | upstream request timeout (seconds) |
+| `--check` | — | — | probe the upstream, print a recommended config, and exit |
 
 ### Requirements
 
@@ -70,11 +80,62 @@ inputs, and oversized inputs are grouped by a **calibrated char budget** with on
 `O(pieces)` verification pass — not an `O(lines)` tokenize storm. The result: in-budget
 traffic is essentially free, and the embedding server stays the bottleneck (as it should).
 
+## Observability
+
+```sh
+curl -s http://127.0.0.1:8085/metrics
+# {"embed_requests":42,"inputs":310,"passthrough":297,"pooled":13,"pieces":58, ...}
+```
+
+`passthrough` are in-budget inputs sent through untouched; `pooled` are oversized inputs
+that got split into `pieces` and combined. **A high `pooled / inputs` ratio is your signal
+to fix chunking upstream** — embed-clamp is the safety net, not a substitute for sane chunk
+sizes. (`/healthz` reports liveness + the active config.)
+
+## Deploy
+
+- **systemd** (`--user` service): copy [`deploy/embed-clamp.service`](deploy/embed-clamp.service)
+  to `~/.config/systemd/user/`, edit the `Environment=` lines, then
+  `systemctl --user enable --now embed-clamp`.
+- **Docker** (pure stdlib → tiny image):
+  ```sh
+  docker build -t embed-clamp .
+  docker run --rm -p 8085:8085 -e EMBED_CLAMP_UPSTREAM=http://host.docker.internal:8082 embed-clamp
+  ```
+- **pip / pipx**: `pipx install .` gives you an `embed-clamp` command (see `pyproject.toml`).
+
+## Does pooling actually work?
+
+Pooling is lossy, so verify it earns its place. [`eval_pooling.py`](eval_pooling.py) embeds a
+long document with a "needle" near the end both ways and scores a needle query — pooled
+should beat head-truncation because truncation never sees the tail:
+
+```sh
+python3 eval_pooling.py --clamp http://127.0.0.1:8085 --upstream http://127.0.0.1:8082
+```
+
 ## Tests
 
 ```sh
 python3 test_embed_clamp.py      # spins up a mock fixed-ctx server; no GPU/network needed
 ```
+
+## Secret scanning
+
+Three layers keep credentials from ever reaching a remote — because Codeberg has **no
+native push-time secret scanning** (only GitHub flags secrets on push):
+
+- **Local pre-commit hook** — host-agnostic, protects Codeberg *and* GitHub by stopping a
+  secret before it enters a commit. Enable once:
+  ```sh
+  git config core.hooksPath scripts/hooks
+  ```
+  It runs [gitleaks](https://github.com/gitleaks/gitleaks) on staged changes (local binary
+  if installed, else the gitleaks Docker image; no-ops with a hint if neither exists).
+- **GitHub Actions** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs gitleaks
+  over full history on every push/PR — a backstop to GitHub's own native scanning.
+- **Codeberg** ([`.woodpecker.yml`](.woodpecker.yml)) runs the same gitleaks scan on
+  Codeberg's Woodpecker CI (enable Woodpecker for the repo first).
 
 ## Caveats
 

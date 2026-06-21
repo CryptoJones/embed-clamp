@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Aaron K. Clark
+#
+# gitleaks pre-commit guard — stops credentials from entering a commit, so they never
+# reach Codeberg OR GitHub. Host-agnostic: this is the real protection for the Codeberg
+# side, which has no native push-time secret scanning.
+#
+# Enable once (from the repo root):
+#   git config core.hooksPath scripts/hooks
+#
+# Uses a locally-installed gitleaks if present, else the gitleaks Docker image. If neither
+# is available it warns and lets the commit through (fail-open: a missing scanner must not
+# block all work — but install one).
+set -e
+
+if command -v gitleaks >/dev/null 2>&1; then
+    exec gitleaks protect --staged --redact -v
+fi
+
+if command -v docker >/dev/null 2>&1; then
+    exec docker run --rm -v "$(git rev-parse --show-toplevel):/repo" -w /repo \
+        ghcr.io/gitleaks/gitleaks:latest protect --staged --redact -v
+fi
+
+echo "pre-commit: gitleaks not found and docker unavailable — secret scan SKIPPED." >&2
+echo "  install:  brew install gitleaks   (https://github.com/gitleaks/gitleaks)" >&2
+exit 0

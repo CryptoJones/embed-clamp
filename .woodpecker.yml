@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Aaron K. Clark
+#
+# Codeberg-side CI (Woodpecker). Codeberg/Forgejo has NO native secret scanning, so this
+# runs the same gitleaks scan GitHub Actions does, plus the self-test. Enable Woodpecker
+# for the repo at https://ci.codeberg.org (authorize the repo) for this to run.
+# Forgejo Actions is an alternative; this uses Woodpecker for the simpler step syntax.
+when:
+  - event: [push, pull_request, manual]
+
+steps:
+  test:
+    image: python:3.12-slim
+    commands:
+      - python3 test_embed_clamp.py
+
+  gitleaks:
+    image: ghcr.io/gitleaks/gitleaks:latest
+    commands:
+      # scans the cloned history; fails the pipeline (non-zero exit) on any finding
+      - gitleaks detect --source=. --redact -v
