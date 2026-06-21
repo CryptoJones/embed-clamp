@@ -17,6 +17,9 @@ dependencies = []          # pure standard library, by design
 
 [project.urls]
 Homepage = "https://codeberg.org/CryptoJones/embed-clamp"
+Repository = "https://codeberg.org/CryptoJones/embed-clamp"
+Issues = "https://codeberg.org/CryptoJones/embed-clamp/issues"
+Documentation = "https://codeberg.org/CryptoJones/embed-clamp#readme"
 
 [project.scripts]
 embed-clamp = "embed_clamp:main"

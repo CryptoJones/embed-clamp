@@ -137,6 +137,8 @@ native push-time secret scanning** (only GitHub flags secrets on push):
 - **Codeberg** ([`.woodpecker.yml`](.woodpecker.yml)) runs the same gitleaks scan on
   Codeberg's Woodpecker CI (enable Woodpecker for the repo first).
 
+To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
+
 ## Caveats
 
 - **Pooling is lossy by nature.** A single vector for a 30k-token block is a *summary*; for
